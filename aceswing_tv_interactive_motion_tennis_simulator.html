@@ -1,0 +1,2292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AceSwing TV — Interactive Motion Tennis Simulator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PeerJS for Zero-Backend WebRTC Phone <-> TV Connection -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <!-- QRCode.js for instant TV screen pairing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Google Fonts: Inter & Space Grotesk -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .font-display {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 20px rgba(163, 230, 53, 0.35); }
+            50% { box-shadow: 0 0 38px rgba(163, 230, 53, 0.75); }
+        }
+        .glow-lime {
+            animation: pulseGlow 2.4s infinite ease-in-out;
+        }
+        @keyframes swingFlash {
+            0% { background-color: rgba(163, 230, 53, 0.45); }
+            100% { background-color: transparent; }
+        }
+        .flash-impact {
+            animation: swingFlash 0.35s ease-out;
+        }
+        /* Custom subtle scrollbar for modal/settings */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
+
+    <!-- ==================== GLOBAL TOAST / MESSAGE BANNER ==================== -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-full max-w-md px-4"></div>
+
+    <!-- ==================== 1. LAUNCH MODE SELECTOR SCREEN ==================== -->
+    <div id="screen-launcher" class="h-full w-full flex flex-col justify-between p-4 sm:p-8 overflow-y-auto bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950">
+        <!-- Header -->
+        <header class="flex items-center justify-between max-w-6xl mx-auto w-full">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-lime-400 text-slate-950 flex items-center justify-center shadow-lg shadow-lime-400/30">
+                    <!-- Tennis Ball SVG -->
+                    <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                        <circle cx="12" cy="12" r="9.5"/>
+                        <path d="M5.5 5.5c3.5 3.5 3.5 9.5 0 13"/>
+                        <path d="M18.5 5.5c-3.5 3.5-3.5 9.5 0 13"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                        AceSwing <span class="text-lime-400">TV</span>
+                    </h1>
+                    <p class="text-xs text-slate-400 font-medium">Motion-Controlled 3D Tennis Simulator</p>
+                </div>
+            </div>
+            <div class="hidden sm:flex items-center gap-2 text-xs text-slate-400 bg-slate-900/80 border border-slate-800 px-3 py-1.5 rounded-full">
+                <span class="w-2 h-2 rounded-full bg-lime-400 animate-pulse"></span>
+                <span>Zero-Install WebRTC + Sensor Engine</span>
+            </div>
+        </header>
+
+        <!-- Main Mode Cards -->
+        <main class="max-w-6xl mx-auto w-full my-auto py-6">
+            <div class="text-center max-w-2xl mx-auto mb-8">
+                <h2 class="font-display text-3xl sm:text-5xl font-extrabold text-white tracking-tight mb-3">
+                    Turn Your Phone Into a <span class="text-lime-400">Pro Tennis Racket</span>
+                </h2>
+                <p class="text-slate-300 text-sm sm:text-base">
+                    Open <strong>TV Screen Mode</strong> on your computer or smart TV, then pair your smartphone in <strong>Phone Racket Mode</strong>—or mirror your phone directly to your TV.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <!-- Card 1: TV Screen Mode -->
+                <button onclick="app.startTVMode()" class="group text-left bg-slate-900/90 hover:bg-slate-800/95 border-2 border-slate-800 hover:border-lime-400 rounded-3xl p-6 transition-all duration-200 flex flex-col justify-between shadow-xl hover:shadow-lime-400/10">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 rounded-2xl bg-sky-500/20 text-sky-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <rect x="2" y="4" width="20" height="13" rx="2"/>
+                                    <path d="M8 21h8M12 17v4"/>
+                                </svg>
+                            </div>
+                            <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300">Host Display</span>
+                        </div>
+                        <h3 class="font-display text-xl font-bold text-white mb-2">TV Screen Mode</h3>
+                        <p class="text-sm text-slate-400 leading-relaxed mb-4">
+                            Launch on your TV, laptop, or desktop monitor. Generates a <strong>4-digit Room Code</strong> & QR code for your phone, plus includes <strong>Mouse/Desktop Play</strong>.
+                        </p>
+                    </div>
+                    <div class="flex items-center justify-between pt-3 border-t border-slate-800/80 text-lime-400 font-semibold text-sm">
+                        <span>Launch Court Display</span>
+                        <span class="group-hover:translate-x-1 transition-transform">→</span>
+                    </div>
+                </button>
+
+                <!-- Card 2: Phone Racket Controller Mode -->
+                <button onclick="app.startPhoneControllerMode()" class="group text-left bg-slate-900/90 hover:bg-slate-800/95 border-2 border-lime-400/60 hover:border-lime-400 rounded-3xl p-6 transition-all duration-200 flex flex-col justify-between shadow-xl glow-lime">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 rounded-2xl bg-lime-400/20 text-lime-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <rect x="7" y="2" width="10" height="20" rx="2.5"/>
+                                    <circle cx="12" cy="18" r="1"/>
+                                </svg>
+                            </div>
+                            <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-lime-400/20 text-lime-300">Controller</span>
+                        </div>
+                        <h3 class="font-display text-xl font-bold text-white mb-2">Phone Racket Controller</h3>
+                        <p class="text-sm text-slate-400 leading-relaxed mb-4">
+                            Open on your smartphone. Enter the 4-digit Room Code from your TV, calibrate your grip in 3 quick steps, and swing in real time!
+                        </p>
+                    </div>
+                    <div class="flex items-center justify-between pt-3 border-t border-slate-800/80 text-lime-400 font-semibold text-sm">
+                        <span>Connect Phone Racket</span>
+                        <span class="group-hover:translate-x-1 transition-transform">→</span>
+                    </div>
+                </button>
+
+                <!-- Card 3: Screen Mirroring Mode (Single Device ShadowSwing Style) -->
+                <button onclick="app.startMirrorMode()" class="group text-left bg-slate-900/90 hover:bg-slate-800/95 border-2 border-slate-800 hover:border-amber-400 rounded-3xl p-6 transition-all duration-200 flex flex-col justify-between shadow-xl">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/>
+                                    <polygon points="12 15 17 21 7 21 12 15"/>
+                                </svg>
+                            </div>
+                            <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300">AirPlay / HDMI</span>
+                        </div>
+                        <h3 class="font-display text-xl font-bold text-white mb-2">Screen Mirroring Mode</h3>
+                        <p class="text-sm text-slate-400 leading-relaxed mb-4">
+                            Classic single-device mode: cast/mirror your phone screen directly to your TV via AirPlay, Chromecast, or HDMI while swinging your phone.
+                        </p>
+                    </div>
+                    <div class="flex items-center justify-between pt-3 border-t border-slate-800/80 text-amber-400 font-semibold text-sm">
+                        <span>Start Single-Device Play</span>
+                        <span class="group-hover:translate-x-1 transition-transform">→</span>
+                    </div>
+                </button>
+            </div>
+        </main>
+
+        <!-- Footer Safety Note -->
+        <footer class="max-w-6xl mx-auto w-full flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2 pt-4 border-t border-slate-900">
+            <p>⚠️ Safety Tip: Hold your phone firmly (use a wrist strap if available) and clear at least 2 meters of swing space.</p>
+            <p>Supports iOS Safari (Motion Permission) & Android Chrome</p>
+        </footer>
+    </div>
+
+    <!-- ==================== 2. TV SCREEN MODE (3D COURT + HUD) ==================== -->
+    <div id="screen-tv" class="hidden relative h-full w-full bg-slate-950 overflow-hidden">
+        <!-- Main 3D Court Canvas -->
+        <canvas id="court-canvas"></canvas>
+
+        <!-- Top Broadcast Scoreboard & Status Bar -->
+        <div class="absolute top-3 left-3 right-3 sm:top-5 sm:left-6 sm:right-6 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+            <!-- Left: Grand Slam Scorebug -->
+            <div class="pointer-events-auto bg-slate-950/85 backdrop-blur-md border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden min-w-[250px] sm:min-w-[310px]">
+                <div class="bg-gradient-to-r from-emerald-900 to-slate-900 px-3.5 py-1.5 flex items-center justify-between border-b border-slate-700/70">
+                    <span id="hud-mode-label" class="text-[11px] font-extrabold uppercase tracking-widest text-lime-400">MATCH MODE • HARD COURT</span>
+                    <span id="hud-streak-badge" class="text-[11px] font-bold text-slate-300">RALLY: 0</span>
+                </div>
+                <!-- Player Row -->
+                <div class="grid grid-cols-12 items-center px-3.5 py-2 border-b border-slate-800/90 text-sm">
+                    <div class="col-span-7 flex items-center gap-2 font-bold text-white">
+                        <span id="serve-indicator-player" class="w-2 h-2 rounded-full bg-lime-400"></span>
+                        <span>YOU</span>
+                        <span id="hud-controller-tag" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">MOUSE</span>
+                    </div>
+                    <div id="score-player-games" class="col-span-2 text-center font-display font-bold text-slate-300">0</div>
+                    <div id="score-player-points" class="col-span-3 text-right font-display font-extrabold text-lg text-lime-400">0</div>
+                </div>
+                <!-- AI Opponent Row -->
+                <div class="grid grid-cols-12 items-center px-3.5 py-2 text-sm">
+                    <div class="col-span-7 flex items-center gap-2 font-bold text-slate-200">
+                        <span id="serve-indicator-ai" class="w-2 h-2 rounded-full bg-transparent"></span>
+                        <span id="hud-ai-name">PRO BOT (MED)</span>
+                    </div>
+                    <div id="score-ai-games" class="col-span-2 text-center font-display font-bold text-slate-300">0</div>
+                    <div id="score-ai-points" class="col-span-3 text-right font-display font-extrabold text-lg text-white">0</div>
+                </div>
+            </div>
+
+            <!-- Center: Point / Line Call Banner -->
+            <div id="call-banner" class="hidden bg-slate-950/90 border-2 border-lime-400 px-6 py-2.5 rounded-2xl shadow-2xl text-center transform transition-all">
+                <div id="call-banner-title" class="font-display text-2xl sm:text-3xl font-black tracking-wider text-lime-400">ACE!</div>
+                <div id="call-banner-sub" class="text-xs font-semibold text-slate-300">184 km/h • Forehand Winner</div>
+            </div>
+
+            <!-- Right: Phone Pairing Status & Quick Controls -->
+            <div class="pointer-events-auto flex items-center gap-2 flex-wrap justify-end">
+                <!-- Room Code Pill -->
+                <button onclick="tvUI.togglePairModal(true)" id="tv-room-pill" class="flex items-center gap-2.5 bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-slate-700 px-3.5 py-2 rounded-2xl shadow-lg transition">
+                    <span id="tv-conn-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                    <div class="text-left">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Room Code</div>
+                        <div id="tv-room-code-display" class="font-display text-base font-extrabold text-white tracking-widest">----</div>
+                    </div>
+                </button>
+
+                <!-- Settings Drawer Button -->
+                <button onclick="tvUI.toggleSettings(true)" class="bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-slate-700 p-3 rounded-2xl text-slate-200 hover:text-lime-400 transition shadow-lg" title="Court & Latency Settings">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="3"/>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                </button>
+
+                <!-- Back to Home -->
+                <button onclick="app.returnToLauncher()" class="bg-slate-950/85 hover:bg-rose-950/90 backdrop-blur-md border border-slate-700 hover:border-rose-500 p-3 rounded-2xl text-slate-300 hover:text-rose-300 transition shadow-lg" title="Exit to Menu">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom-Left: Post-Shot Telemetry Card -->
+        <div id="shot-telemetry-card" class="absolute bottom-4 left-4 sm:bottom-6 sm:left-6 bg-slate-950/85 backdrop-blur-md border border-slate-800 rounded-2xl p-3.5 shadow-xl pointer-events-none transition-opacity duration-300 opacity-95 min-w-[220px]">
+            <div class="flex items-center justify-between gap-4 mb-1.5">
+                <span id="shot-stroke-type" class="text-xs font-extrabold uppercase tracking-wider text-lime-400">READY TO SERVE</span>
+                <span id="shot-timing-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">--</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-1 border-t border-slate-800/80">
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase font-semibold">Ball Speed</div>
+                    <div class="font-display text-lg font-extrabold text-white"><span id="shot-ball-speed">0</span> <span class="text-xs font-normal text-slate-400">km/h</span></div>
+                </div>
+                <div>
+                    <div class="text-[10px] text-slate-400 uppercase font-semibold">Racket Speed</div>
+                    <div class="font-display text-lg font-extrabold text-sky-400"><span id="shot-racket-speed">0</span> <span class="text-xs font-normal text-slate-400">km/h</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom-Center: Action Prompt / Serve / Mouse Swing Button -->
+        <div class="absolute bottom-4 left-1/2 -translate-x-1/2 sm:bottom-6 flex items-center gap-3 z-20">
+            <button id="btn-tv-action" onclick="game.triggerManualServeOrSwing()" class="bg-lime-400 hover:bg-lime-300 active:scale-95 text-slate-950 font-display font-extrabold text-sm sm:text-base px-6 py-3 rounded-2xl shadow-lg shadow-lime-400/25 transition flex items-center gap-2">
+                <span>🎾 SERVE / SWING (SPACE or CLICK)</span>
+            </button>
+        </div>
+
+        <!-- Mirror Mode Sensor Mini-Bar (only shown in Screen Mirroring Mode) -->
+        <div id="mirror-mode-bar" class="hidden absolute bottom-20 left-1/2 -translate-x-1/2 bg-amber-500/20 border border-amber-400/60 backdrop-blur-md px-4 py-2 rounded-2xl flex items-center gap-3 z-20">
+            <span class="text-xs font-bold text-amber-200">📱 Mirror Mode Active</span>
+            <button onclick="sensorEngine.enableSensorsAndCalibrate(true)" class="bg-amber-400 text-slate-950 text-xs font-extrabold px-3 py-1.5 rounded-xl">
+                Calibrate Sensors
+            </button>
+        </div>
+
+        <!-- TV Pairing Modal (Shows Room Code + QR + Desktop Play Option) -->
+        <div id="tv-pair-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-40 flex items-center justify-center p-4">
+            <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative">
+                <button onclick="tvUI.togglePairModal(false)" class="absolute top-4 right-4 text-slate-400 hover:text-white p-2 rounded-xl bg-slate-800/70">✕</button>
+                <div class="text-center mb-5">
+                    <span class="text-xs font-extrabold uppercase tracking-widest text-lime-400">Connect Your Smartphone</span>
+                    <h3 class="font-display text-2xl sm:text-3xl font-extrabold text-white mt-1">Pair Phone Racket</h3>
+                    <p class="text-xs sm:text-sm text-slate-400 mt-1">Open this page on your phone, tap <strong>Phone Racket Controller</strong>, and enter the code below:</p>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-6 bg-slate-950/90 border border-slate-800 rounded-2xl p-5 mb-5">
+                    <!-- QR Code Box -->
+                    <div class="bg-white p-2.5 rounded-xl shrink-0">
+                        <div id="qrcode-box" class="w-28 h-28 flex items-center justify-center text-slate-900 text-xs font-bold"></div>
+                    </div>
+                    <!-- 4-Digit Room Code -->
+                    <div class="text-center sm:text-left">
+                        <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-1">4-Digit Room Code</div>
+                        <div id="modal-room-code" class="font-display text-5xl font-black tracking-[0.2em] text-lime-400">----</div>
+                        <div id="modal-conn-status" class="text-xs text-amber-400 font-semibold mt-2 flex items-center justify-center sm:justify-start gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                            <span>Waiting for phone connection...</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <button onclick="tvUI.enableDesktopTestMode()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm py-3 px-4 rounded-2xl border border-slate-600 transition">
+                        🖱️ Play with Mouse / Keyboard Now
+                    </button>
+                    <button onclick="tvUI.togglePairModal(false)" class="bg-lime-400 hover:bg-lime-300 text-slate-950 font-extrabold text-sm py-3 px-5 rounded-2xl transition">
+                        Done
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- TV Settings Drawer Modal -->
+        <div id="tv-settings-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-md z-40 flex items-center justify-center p-4">
+            <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                    <h3 class="font-display text-xl font-bold text-white">Court & Simulation Settings</h3>
+                    <button onclick="tvUI.toggleSettings(false)" class="text-slate-400 hover:text-white p-1.5 rounded-lg bg-slate-800">✕</button>
+                </div>
+
+                <!-- Game Mode -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Game Mode</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="game.setMode('match')" id="mode-btn-match" class="py-2 px-2 rounded-xl text-xs font-bold border border-lime-400 bg-lime-400/20 text-lime-300">Match</button>
+                        <button onclick="game.setMode('rally')" id="mode-btn-rally" class="py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Rally Streak</button>
+                        <button onclick="game.setMode('machine')" id="mode-btn-machine" class="py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Ball Machine</button>
+                    </div>
+                </div>
+
+                <!-- AI Difficulty -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">AI Opponent Level</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="game.setDifficulty('easy')" id="diff-btn-easy" class="py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Casual</button>
+                        <button onclick="game.setDifficulty('medium')" id="diff-btn-medium" class="py-2 px-2 rounded-xl text-xs font-bold border-lime-400 bg-lime-400/20 text-lime-300">Club Pro</button>
+                        <button onclick="game.setDifficulty('hard')" id="diff-btn-hard" class="py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Grand Slam</button>
+                    </div>
+                </div>
+
+                <!-- Court Surface Theme -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Court Surface</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="game.setSurface('hard')" id="surf-btn-hard" class="py-2 px-2 rounded-xl text-xs font-bold border border-lime-400 bg-lime-400/20 text-lime-300">US Blue Hard</button>
+                        <button onclick="game.setSurface('clay')" id="surf-btn-clay" class="py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Roland Clay</button>
+                        <button onclick="game.setSurface('grass')" id="surf-btn-grass" class="py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300">Wimbledon Grass</button>
+                    </div>
+                </div>
+
+                <!-- TV Latency Compensation Slider -->
+                <div>
+                    <div class="flex justify-between text-xs font-bold mb-1">
+                        <span class="text-slate-400 uppercase tracking-wider">TV Cast / Wireless Latency Offset</span>
+                        <span id="latency-val-label" class="text-lime-400">60 ms</span>
+                    </div>
+                    <input type="range" id="latency-slider" min="0" max="250" step="10" value="60" oninput="game.setLatencyOffset(this.value)" class="w-full accent-lime-400">
+                    <p class="text-[11px] text-slate-500 mt-1">Compensates for wireless casting or WebRTC delay so your swing meets the ball on time.</p>
+                </div>
+
+                <!-- Control Input Toggle -->
+                <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+                    <span class="text-xs font-bold text-slate-300">Desktop Mouse Control</span>
+                    <button id="toggle-mouse-btn" onclick="tvUI.toggleMouseControl()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-lime-400 text-slate-950">ENABLED</button>
+                </div>
+
+                <div class="flex gap-2 pt-2">
+                    <button onclick="game.resetMatch(); tvUI.toggleSettings(false)" class="flex-1 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs py-3 rounded-xl">Reset Score</button>
+                    <button onclick="tvUI.toggleSettings(false)" class="flex-1 bg-lime-400 text-slate-950 font-extrabold text-xs py-3 rounded-xl">Apply & Resume</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 3. PHONE RACKET CONTROLLER MODE ==================== -->
+    <div id="screen-phone" class="hidden h-full w-full flex flex-col justify-between bg-slate-950 text-white p-4 sm:p-6 overflow-y-auto">
+        <!-- Top Bar -->
+        <div class="flex items-center justify-between">
+            <button onclick="app.returnToLauncher()" class="text-xs font-bold text-slate-400 hover:text-white bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl">
+                ← Exit
+            </button>
+            <div id="phone-conn-badge" class="flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-amber-400">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span>Not Connected</span>
+            </div>
+        </div>
+
+        <!-- STEP A: Enter 4-Digit Room Code -->
+        <div id="phone-step-connect" class="my-auto max-w-sm mx-auto w-full space-y-5 text-center">
+            <div class="w-16 h-16 rounded-3xl bg-lime-400/15 border border-lime-400/40 text-lime-400 flex items-center justify-center mx-auto">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <rect x="7" y="2" width="10" height="20" rx="2.5"/>
+                    <path d="M11 6h2"/>
+                </svg>
+            </div>
+            <div>
+                <h2 class="font-display text-2xl font-extrabold text-white">Connect to TV Screen</h2>
+                <p class="text-xs text-slate-400 mt-1">Enter the 4-digit Room Code shown on your TV display</p>
+            </div>
+
+            <input id="phone-room-input" type="tel" maxlength="4" placeholder="1234" class="w-full text-center font-display text-4xl font-black tracking-[0.35em] bg-slate-900 border-2 border-slate-700 focus:border-lime-400 rounded-2xl py-4 text-lime-400 outline-none">
+
+            <button onclick="phoneController.connectToTV()" id="btn-phone-connect" class="w-full bg-lime-400 hover:bg-lime-300 active:scale-98 text-slate-950 font-display font-extrabold text-base py-4 rounded-2xl shadow-lg shadow-lime-400/20 transition">
+                Pair Phone & Enable Sensors
+            </button>
+
+            <div class="pt-2">
+                <button onclick="phoneController.startOfflineDemo()" class="text-xs text-slate-400 underline hover:text-slate-200">
+                    Test Racket Sensors Without TV Connection
+                </button>
+            </div>
+        </div>
+
+        <!-- STEP B: 3-Step ShadowSwing Quick Calibration Wizard -->
+        <div id="phone-step-calibrate" class="hidden my-auto max-w-sm mx-auto w-full space-y-5 text-center">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 text-xs font-bold">
+                <span>Step <span id="cal-step-num">1</span> of 3 • Quick Calibration</span>
+            </div>
+
+            <!-- Visual Pose Illustration -->
+            <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 flex flex-col items-center">
+                <div id="cal-icon-box" class="w-20 h-20 rounded-full bg-lime-400/15 text-lime-400 flex items-center justify-center mb-4 text-4xl">
+                    📺
+                </div>
+                <h3 id="cal-title" class="font-display text-xl font-extrabold text-white mb-2">Point Top of Phone at TV</h3>
+                <p id="cal-desc" class="text-xs text-slate-400 leading-relaxed">
+                    Grip your phone like a tennis racket handle (screen facing left/palm). Point the top edge straight toward the TV screen and tap below.
+                </p>
+            </div>
+
+            <!-- Live Sensor Readout Bar -->
+            <div class="grid grid-cols-3 gap-2 text-[11px] bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+                <div><span class="text-slate-500">YAW:</span> <span id="cal-yaw" class="font-bold text-slate-200">0°</span></div>
+                <div><span class="text-slate-500">PITCH:</span> <span id="cal-pitch" class="font-bold text-slate-200">0°</span></div>
+                <div><span class="text-slate-500">ACCEL:</span> <span id="cal-accel" class="font-bold text-lime-400">0.0</span></div>
+            </div>
+
+            <button onclick="sensorEngine.advanceCalibrationStep()" id="btn-cal-action" class="w-full bg-lime-400 active:scale-95 text-slate-950 font-display font-extrabold text-base py-4 rounded-2xl shadow-lg">
+                Lock TV Center Reference
+            </button>
+        </div>
+
+        <!-- STEP C: Active Racket Grip & Live Telemetry UI -->
+        <div id="phone-step-active" class="hidden flex-1 flex flex-col justify-between my-3 max-w-sm mx-auto w-full">
+            <!-- Score & TV Sync Summary -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Match Score</div>
+                    <div id="phone-score-display" class="font-display text-xl font-extrabold text-white">0 - 0</div>
+                </div>
+                <button onclick="sensorEngine.startCalibrationFlow()" class="text-xs font-bold bg-slate-800 hover:bg-slate-700 text-lime-400 px-3 py-2 rounded-xl border border-slate-700">
+                    🎯 Recalibrate
+                </button>
+            </div>
+
+            <!-- Racket Face String Bed Visual (Interactive Grip Area) -->
+            <div id="racket-grip-pad" class="my-3 flex-1 min-h-[230px] rounded-3xl bg-gradient-to-b from-slate-900 via-slate-900 to-emerald-950/60 border-2 border-lime-400/50 relative overflow-hidden flex flex-col items-center justify-center p-5 text-center shadow-inner">
+                <!-- Subtle Tennis String Grid SVG Background -->
+                <svg class="absolute inset-0 w-full h-full opacity-15 pointer-events-none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <pattern id="strings" width="22" height="22" patternUnits="userSpaceOnUse">
+                            <path d="M 22 0 L 0 0 0 22" fill="none" stroke="#a3e635" stroke-width="1"/>
+                        </pattern>
+                    </defs>
+                    <rect width="100%" height="100%" fill="url(#strings)" />
+                </svg>
+
+                <div class="relative z-10">
+                    <div id="phone-stroke-badge" class="inline-block px-3 py-1 rounded-full bg-lime-400/20 text-lime-300 text-xs font-extrabold uppercase tracking-wider mb-2">
+                        READY • GRIP FIRMLY
+                    </div>
+                    <div class="font-display text-5xl font-black text-white">
+                        <span id="phone-speed-val">0</span>
+                        <span class="text-base font-bold text-slate-400">km/h</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2 max-w-[220px] mx-auto">
+                        Swing naturally for Forehand, Backhand, or Overhead Serve!
+                    </p>
+                </div>
+
+                <!-- Live Racket Orientation Mini Indicator -->
+                <div class="absolute bottom-3 left-3 right-3 flex justify-between text-[10px] font-mono text-slate-400">
+                    <span id="phone-live-pose">FACE: NEUTRAL</span>
+                    <span id="phone-live-g">PEAK: 0.0g</span>
+                </div>
+            </div>
+
+            <!-- Thumb Trigger Buttons (Serve / Manual Swing / Sensitivity) -->
+            <div class="space-y-2.5">
+                <button ontouchstart="phoneController.triggerThumbSwing(event)" onclick="phoneController.triggerThumbSwing(event)" class="w-full bg-lime-400 active:bg-lime-300 active:scale-98 text-slate-950 font-display font-extrabold text-lg py-4 rounded-2xl shadow-lg shadow-lime-400/25">
+                    🎾 TAP TO SERVE / SWING
+                </button>
+                <div class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                    <span class="text-slate-400 font-semibold">Swing Sensitivity</span>
+                    <input type="range" min="8" max="26" value="15" oninput="sensorEngine.setSwingThreshold(this.value)" class="w-32 accent-lime-400">
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * ACESWING TV — COMPLETE MOTION-CONTROLLED 3D TENNIS SIMULATOR
+ * ============================================================================
+ * Modules:
+ * 1. SoundFX: Procedural Web Audio synthesizer (racket thwack, bounce, net, applause).
+ * 2. Toast: Non-blocking UI notifications (zero alert()/confirm()).
+ * 3. NetworkBridge: PeerJS WebRTC host/client link with 4-digit room code + fallback.
+ * 4. SensorEngine: iOS/Android DeviceMotion + DeviceOrientation + 3-step calibration.
+ * 5. TennisEngine: 3D-perspective court renderer, physics simulation, AI opponent, scoring.
+ */
+
+/* -------------------- 1. PROCEDURAL WEB AUDIO ENGINE -------------------- */
+class SoundFX {
+    constructor() {
+        this.ctx = null;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+    }
+
+    // Crisp tennis string "thwack" synthesized via filtered noise + low-end punch
+    playRacketHit(power = 0.8, isPlayer = true) {
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // Low body thump
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const baseFreq = isPlayer ? 145 + power * 45 : 120 + power * 35;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+
+        gain.gain.setValueAtTime(Math.min(0.9, 0.35 + power * 0.5), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+
+        // String snap (bandpass white noise)
+        const bufferSize = this.ctx.sampleRate * 0.09;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.3));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = isPlayer ? 1100 : 880;
+        filter.Q.value = 1.8;
+
+        const nGain = this.ctx.createGain();
+        nGain.gain.setValueAtTime(0.45 * power, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.ctx.destination);
+        noise.start(now);
+    }
+
+    // Court surface bounce
+    playBounce(intensity = 0.6) {
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.09);
+        gain.gain.setValueAtTime(Math.min(0.5, intensity * 0.45), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.11);
+    }
+
+    // Net cord clip
+    playNetClip() {
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.2);
+    }
+
+    // Out / Fault line call buzzer
+    playOutCall() {
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(165, now);
+        osc.frequency.setValueAtTime(130, now + 0.14);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.35);
+    }
+
+    // Point won chime + crowd cheer burst
+    playPointWin() {
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+            gain.gain.setValueAtTime(0.18, now + idx * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.32);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.08);
+            osc.stop(now + idx * 0.08 + 0.34);
+        });
+    }
+}
+const sound = new SoundFX();
+
+/* -------------------- 2. NON-BLOCKING TOAST NOTIFICATIONS -------------------- */
+function showToast(msg, type = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const el = document.createElement('div');
+    const colors = {
+        info: 'bg-slate-900/95 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/95 border-lime-400 text-lime-200',
+        warn: 'bg-amber-950/95 border-amber-400 text-amber-200',
+        error: 'bg-rose-950/95 border-rose-500 text-rose-200'
+    };
+    el.className = `${colors[type] || colors.info} border px-4 py-2.5 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold backdrop-blur-md transition-all duration-300`;
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 300);
+    }, 3200);
+}
+
+/* -------------------- 3. PEERJS WEBRTC DUAL-DEVICE BRIDGE -------------------- */
+class NetworkBridge {
+    constructor() {
+        this.peer = null;
+        this.conn = null;
+        this.roomCode = null;
+        this.isHost = false;
+        this.connected = false;
+    }
+
+    generateRoomCode() {
+        return Math.floor(1000 + Math.random() * 9000).toString();
+    }
+
+    // TV Screen Mode: Open a host peer with ID `aceswing-tv-XXXX`
+    initHost(onReady, onPhoneConnected, onDataReceived) {
+        this.cleanup();
+        this.isHost = true;
+        this.roomCode = this.generateRoomCode();
+        const peerId = `aceswing-tv-${this.roomCode}`;
+
+        if (typeof Peer === 'undefined') {
+            showToast('PeerJS offline — Desktop Mouse Mode ready!', 'warn');
+            onReady(this.roomCode, false);
+            return;
+        }
+
+        try {
+            this.peer = new Peer(peerId, { debug: 1 });
+
+            this.peer.on('open', () => {
+                onReady(this.roomCode, true);
+            });
+
+            this.peer.on('connection', (connection) => {
+                this.conn = connection;
+                this.connected = true;
+                showToast('📱 Phone Racket Connected!', 'success');
+                if (onPhoneConnected) onPhoneConnected(true);
+
+                connection.on('data', (payload) => {
+                    if (onDataReceived) onDataReceived(payload);
+                });
+
+                connection.on('close', () => {
+                    this.connected = false;
+                    showToast('Phone disconnected from TV', 'warn');
+                    if (onPhoneConnected) onPhoneConnected(false);
+                });
+            });
+
+            this.peer.on('error', (err) => {
+                // If room code collides, retry once with a new code
+                if (err.type === 'unavailable-id') {
+                    this.initHost(onReady, onPhoneConnected, onDataReceived);
+                } else {
+                    showToast('Network pairing limited — Mouse Mode active', 'warn');
+                    onReady(this.roomCode, false);
+                }
+            });
+        } catch (e) {
+            onReady(this.roomCode, false);
+        }
+    }
+
+    // Phone Controller Mode: Connect to `aceswing-tv-XXXX`
+    connectToHost(code, onConnected, onDataFromTV, onError) {
+        this.cleanup();
+        this.isHost = false;
+        this.roomCode = code.trim();
+        const targetId = `aceswing-tv-${this.roomCode}`;
+
+        if (typeof Peer === 'undefined') {
+            onError('WebRTC library unavailable. Check internet connection.');
+            return;
+        }
+
+        try {
+            this.peer = new Peer({ debug: 1 });
+
+            this.peer.on('open', () => {
+                const conn = this.peer.connect(targetId, { reliable: false });
+                let settled = false;
+
+                const timeout = setTimeout(() => {
+                    if (!settled) {
+                        settled = true;
+                        onError('Could not find TV with Room Code ' + this.roomCode);
+                    }
+                }, 7000);
+
+                conn.on('open', () => {
+                    settled = true;
+                    clearTimeout(timeout);
+                    this.conn = conn;
+                    this.connected = true;
+                    onConnected();
+                });
+
+                conn.on('data', (data) => {
+                    if (onDataFromTV) onDataFromTV(data);
+                });
+
+                conn.on('close', () => {
+                    this.connected = false;
+                    showToast('Disconnected from TV', 'warn');
+                });
+
+                conn.on('error', () => {
+                    if (!settled) {
+                        settled = true;
+                        clearTimeout(timeout);
+                        onError('Connection error with TV.');
+                    }
+                });
+            });
+
+            this.peer.on('error', (err) => {
+                onError('Pairing failed: ' + (err.type || 'Network error'));
+            });
+        } catch (e) {
+            onError('WebRTC blocked in this browser context.');
+        }
+    }
+
+    send(data) {
+        if (this.conn && this.connected && this.conn.open) {
+            try {
+                this.conn.send(data);
+            } catch (e) {}
+        }
+    }
+
+    cleanup() {
+        this.connected = false;
+        if (this.conn) {
+            try { this.conn.close(); } catch (e) {}
+            this.conn = null;
+        }
+        if (this.peer) {
+            try { this.peer.destroy(); } catch (e) {}
+            this.peer = null;
+        }
+    }
+}
+const net = new NetworkBridge();
+
+/* -------------------- 4. PHONE MOTION SENSOR & CALIBRATION ENGINE -------------------- */
+class SensorEngine {
+    constructor() {
+        this.active = false;
+        this.mirrorMode = false;
+        this.calStep = 0; // 0 = done/idle, 1 = point at TV, 2 = forehand pose, 3 = backhand pose
+        this.refAlpha = 0;
+        this.refBeta = 0;
+        this.refGamma = 0;
+
+        this.rawAlpha = 0;
+        this.rawBeta = 0;
+        this.rawGamma = 0;
+
+        // Relative calibrated angles in degrees
+        this.yaw = 0;
+        this.pitch = 0;
+        this.roll = 0;
+
+        // Acceleration & swing detection
+        this.accelMag = 0;
+        this.peakAccel = 0;
+        this.swingThreshold = 15.0; // m/s^2 linear acceleration spike
+        this.lastSwingTime = 0;
+        this.lastOrientationSend = 0;
+        this.hasHardwareSensors = false;
+    }
+
+    setSwingThreshold(val) {
+        // Slider 8..26 -> invert so higher slider = more sensitive (lower threshold)
+        const v = Number(val);
+        this.swingThreshold = Math.max(7, 32 - v);
+    }
+
+    async requestPermissions() {
+        sound.init();
+        let granted = true;
+
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+            try {
+                const res = await DeviceMotionEvent.requestPermission();
+                if (res !== 'granted') granted = false;
+            } catch (e) {
+                granted = false;
+            }
+        }
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            try {
+                const res = await DeviceOrientationEvent.requestPermission();
+                if (res !== 'granted') granted = false;
+            } catch (e) {}
+        }
+
+        if (!granted) {
+            showToast('Motion permission denied. You can still use Tap-to-Swing!', 'warn');
+        }
+
+        this.bindListeners();
+        return granted;
+    }
+
+    bindListeners() {
+        if (this.active) return;
+        this.active = true;
+
+        window.addEventListener('deviceorientation', (e) => {
+            if (e.alpha === null && e.beta === null) return;
+            this.hasHardwareSensors = true;
+            this.rawAlpha = e.alpha || 0;
+            this.rawBeta = e.beta || 0;
+            this.rawGamma = e.gamma || 0;
+
+            // Normalize yaw delta into [-180, 180]
+            let dYaw = this.rawAlpha - this.refAlpha;
+            while (dYaw > 180) dYaw -= 360;
+            while (dYaw < -180) dYaw += 360;
+
+            this.yaw = dYaw;
+            this.pitch = this.rawBeta - this.refBeta;
+            this.roll = this.rawGamma - this.refGamma;
+
+            // Update calibration preview readouts if calibrating
+            if (this.calStep > 0) {
+                const yEl = document.getElementById('cal-yaw');
+                const pEl = document.getElementById('cal-pitch');
+                if (yEl) yEl.textContent = `${Math.round(this.yaw)}°`;
+                if (pEl) pEl.textContent = `${Math.round(this.pitch)}°`;
+            }
+
+            // Stream orientation at ~50Hz to TV (or directly to local game in Mirror Mode)
+            const now = performance.now();
+            if (now - this.lastOrientationSend > 20) {
+                this.lastOrientationSend = now;
+                const payload = {
+                    type: 'orientation',
+                    yaw: this.yaw,
+                    pitch: this.pitch,
+                    roll: this.roll
+                };
+                if (this.mirrorMode) {
+                    game.applyRemoteOrientation(payload);
+                } else {
+                    net.send(payload);
+                }
+            }
+        });
+
+        window.addEventListener('devicemotion', (e) => {
+            const acc = e.acceleration || e.accelerationIncludingGravity;
+            if (!acc) return;
+            this.hasHardwareSensors = true;
+
+            // Subtract gravity (~9.8) if only accelerationIncludingGravity is available
+            const usingGrav = !e.acceleration || e.acceleration.x === null;
+            const x = acc.x || 0;
+            const y = acc.y || 0;
+            const z = acc.z || 0;
+            let mag = Math.sqrt(x * x + y * y + z * z);
+            if (usingGrav) mag = Math.abs(mag - 9.81);
+
+            this.accelMag = mag;
+            if (mag > this.peakAccel) this.peakAccel = mag;
+
+            if (this.calStep > 0) {
+                const aEl = document.getElementById('cal-accel');
+                if (aEl) aEl.textContent = mag.toFixed(1);
+            }
+
+            // Detect swing whip peak with 380ms cooldown
+            const now = performance.now();
+            if (this.calStep === 0 && mag > this.swingThreshold && (now - this.lastSwingTime) > 380) {
+                this.lastSwingTime = now;
+                const rotRate = e.rotationRate || { alpha: 0, beta: 0, gamma: 0 };
+                this.emitSwing(mag, rotRate);
+            }
+        });
+    }
+
+    async enableSensorsAndCalibrate(isMirror = false) {
+        this.mirrorMode = isMirror;
+        await this.requestPermissions();
+        if (isMirror) {
+            this.refAlpha = this.rawAlpha;
+            this.refBeta = this.rawBeta;
+            this.refGamma = this.rawGamma;
+            this.calStep = 0;
+            showToast('📱 Mirror Sensors Calibrated! Point at TV & swing!', 'success');
+        } else {
+            this.startCalibrationFlow();
+        }
+    }
+
+    startCalibrationFlow() {
+        this.calStep = 1;
+        document.getElementById('phone-step-connect').classList.add('hidden');
+        document.getElementById('phone-step-active').classList.add('hidden');
+        document.getElementById('phone-step-calibrate').classList.remove('hidden');
+        this.renderCalibrationStep();
+    }
+
+    renderCalibrationStep() {
+        const steps = {
+            1: {
+                icon: '📺',
+                title: '1. Point Top of Phone at TV',
+                desc: 'Hold your phone like a tennis racket handle. Point the top edge straight at the TV screen and tap below.',
+                btn: 'Lock TV Center Reference'
+            },
+            2: {
+                icon: '🎾',
+                title: '2. Ready Forehand Stance',
+                desc: 'Hold your racket comfortably at your forehand side ready to hit, then tap to lock your forehand plane.',
+                btn: 'Lock Forehand Plane'
+            },
+            3: {
+                icon: '⚡',
+                title: '3. Ready Backhand Stance',
+                desc: 'Turn your wrist/racket to your backhand side and tap to finish calibration and enter the court!',
+                btn: 'Finish & Start Playing!'
+            }
+        };
+        const info = steps[this.calStep];
+        if (!info) return;
+        document.getElementById('cal-step-num').textContent = this.calStep;
+        document.getElementById('cal-icon-box').textContent = info.icon;
+        document.getElementById('cal-title').textContent = info.title;
+        document.getElementById('cal-desc').textContent = info.desc;
+        document.getElementById('btn-cal-action').textContent = info.btn;
+    }
+
+    advanceCalibrationStep() {
+        sound.playBounce(0.7);
+        if (navigator.vibrate) navigator.vibrate(40);
+
+        if (this.calStep === 1) {
+            // Zero reference orientation pointing at TV
+            this.refAlpha = this.rawAlpha;
+            this.refBeta = this.rawBeta;
+            this.refGamma = this.rawGamma;
+            this.calStep = 2;
+            this.renderCalibrationStep();
+        } else if (this.calStep === 2) {
+            this.calStep = 3;
+            this.renderCalibrationStep();
+        } else {
+            this.calStep = 0;
+            document.getElementById('phone-step-calibrate').classList.add('hidden');
+            document.getElementById('phone-step-active').classList.remove('hidden');
+            showToast('Racket Calibrated! Swing to hit!', 'success');
+        }
+    }
+
+    emitSwing(accelMagnitude, rotRate = { alpha: 0, beta: 0, gamma: 0 }) {
+        // Classify stroke type from pitch/yaw/roll
+        let stroke = 'FOREHAND';
+        if (this.pitch > 42) {
+            stroke = 'SERVE / SMASH';
+        } else if (this.yaw < -18 || (rotRate.gamma && rotRate.gamma < -120)) {
+            stroke = 'BACKHAND';
+        }
+
+        // Convert m/s^2 spike into realistic racket-head speed (km/h)
+        const clampedAccel = Math.min(48, Math.max(10, accelMagnitude));
+        const racketSpeedKmh = Math.round(62 + (clampedAccel - 10) * 2.25);
+        const powerNorm = Math.min(1, Math.max(0.25, (racketSpeedKmh - 55) / 95));
+
+        // Haptic thwack + local phone speaker thwack!
+        if (navigator.vibrate) navigator.vibrate([45, 20, 30]);
+        sound.playRacketHit(powerNorm, true);
+
+        // Update Phone UI
+        const speedEl = document.getElementById('phone-speed-val');
+        const badgeEl = document.getElementById('phone-stroke-badge');
+        const gEl = document.getElementById('phone-live-g');
+        const padEl = document.getElementById('racket-grip-pad');
+
+        if (speedEl) speedEl.textContent = racketSpeedKmh;
+        if (badgeEl) badgeEl.textContent = `${stroke} • IMPACT!`;
+        if (gEl) gEl.textContent = `PEAK: ${(accelMagnitude / 9.81).toFixed(1)}g`;
+        if (padEl) {
+            padEl.classList.remove('flash-impact');
+            void padEl.offsetWidth;
+            padEl.classList.add('flash-impact');
+        }
+
+        const swingEvent = {
+            type: 'swing',
+            stroke,
+            racketSpeedKmh,
+            power: powerNorm,
+            yaw: this.yaw,
+            pitch: this.pitch,
+            roll: this.roll,
+            timestamp: Date.now()
+        };
+
+        if (this.mirrorMode) {
+            game.handlePlayerSwing(swingEvent);
+        } else {
+            net.send(swingEvent);
+        }
+    }
+}
+const sensorEngine = new SensorEngine();
+
+/* -------------------- 5. 3D-PERSPECTIVE TENNIS COURT & PHYSICS ENGINE -------------------- */
+class TennisEngine {
+    constructor() {
+        this.canvas = document.getElementById('court-canvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.running = false;
+
+        // Real tennis court dimensions in meters
+        // Origin (0, 0, 0) = center of court at the net!
+        // Player side: Y from 0 to +11.885m (baseline at +11.885m)
+        // AI side: Y from 0 to -11.885m (baseline at -11.885m)
+        this.HALF_LENGTH = 11.885;
+        this.SINGLES_HALF_W = 4.115;
+        this.DOUBLES_HALF_W = 5.485;
+        this.SERVICE_LINE_Y = 6.40;
+        this.NET_HEIGHT_CENTER = 0.914;
+        this.NET_HEIGHT_POST = 1.07;
+
+        // Camera position behind player's baseline
+        this.cam = { x: 0, y: 17.6, z: 3.15, focal: 540 };
+
+        // Game settings
+        this.mode = 'match'; // 'match' | 'rally' | 'machine'
+        this.difficulty = 'medium'; // 'easy' | 'medium' | 'hard'
+        this.surface = 'hard'; // 'hard' | 'clay' | 'grass'
+        this.latencyOffsetMs = 60;
+        this.mouseControlEnabled = true;
+
+        // Surface color palettes
+        this.palettes = {
+            hard: { outer: '#1e3a5f', inner: '#2563eb', line: '#f8fafc', stadium: '#090d16' },
+            clay: { outer: '#7c2d12', inner: '#c2410c', line: '#f8fafc', stadium: '#140c08' },
+            grass: { outer: '#14532d', inner: '#15803d', line: '#f8fafc', stadium: '#07130b' }
+        };
+
+        // Scoring state
+        this.playerPoints = 0; // 0, 1, 2, 3, 4(Ad)
+        this.aiPoints = 0;
+        this.playerGames = 0;
+        this.aiGames = 0;
+        this.rallyCount = 0;
+        this.bestRally = 0;
+        this.server = 'player'; // 'player' | 'ai'
+
+        // Ball state (meters)
+        this.ball = {
+            x: 0, y: 11.2, z: 1.0,
+            vx: 0, vy: 0, vz: 0,
+            spin: 0,
+            state: 'waiting_serve', // 'waiting_serve' | 'toss' | 'in_play' | 'point_over'
+            lastHitBy: null,
+            bouncesOnSide: 0,
+            trail: []
+        };
+
+        // Player & Racket state
+        this.player = {
+            x: 0,
+            y: 11.5,
+            racketX: 0,
+            racketY: 11.2,
+            racketZ: 1.05,
+            yaw: 0,
+            pitch: 0,
+            roll: 0,
+            swingAnim: 0, // 0..1
+            swingStroke: 'FOREHAND'
+        };
+
+        // AI Opponent state
+        this.ai = {
+            x: 0,
+            y: -11.6,
+            targetX: 0,
+            swingAnim: 0
+        };
+
+        this.lastTime = 0;
+        this.pointResetTimer = 0;
+        this.aiServeTimer = 0;
+
+        this.bindInputs();
+    }
+
+    bindInputs() {
+        window.addEventListener('resize', () => this.resizeCanvas());
+
+        // Mouse movement controls racket position & face angle in Desktop Test Mode
+        this.canvas.addEventListener('mousemove', (e) => {
+            if (!this.mouseControlEnabled) return;
+            const rect = this.canvas.getBoundingClientRect();
+            const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1; // -1..1
+            const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1; // -1..1
+
+            this.player.x = nx * 4.6;
+            this.player.racketX = this.player.x + (nx >= 0 ? 0.45 : -0.45);
+            this.player.racketZ = Math.max(0.45, Math.min(2.1, 1.05 - ny * 0.65));
+            this.player.yaw = nx * 32;
+            this.player.pitch = -ny * 22;
+            this.player.roll = nx * 25;
+        });
+
+        // Click on court triggers serve or swing
+        this.canvas.addEventListener('mousedown', () => {
+            if (!this.mouseControlEnabled) return;
+            sound.init();
+            this.triggerManualServeOrSwing();
+        });
+
+        // Spacebar triggers serve or swing
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && this.running) {
+                e.preventDefault();
+                sound.init();
+                this.triggerManualServeOrSwing();
+            }
+        });
+    }
+
+    resizeCanvas() {
+        if (!this.canvas) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = this.canvas.clientWidth || window.innerWidth;
+        const h = this.canvas.clientHeight || window.innerHeight;
+        this.canvas.width = w * dpr;
+        this.canvas.height = h * dpr;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.cam.focal = Math.min(w, h) * 0.88;
+    }
+
+    start() {
+        this.running = true;
+        this.resizeCanvas();
+        this.prepareNextPoint();
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+    }
+
+    stop() {
+        this.running = false;
+    }
+
+    setMode(m) {
+        this.mode = m;
+        ['match', 'rally', 'machine'].forEach(id => {
+            const btn = document.getElementById(`mode-btn-${id}`);
+            if (btn) {
+                btn.className = id === m
+                    ? 'py-2 px-2 rounded-xl text-xs font-bold border border-lime-400 bg-lime-400/20 text-lime-300'
+                    : 'py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300';
+            }
+        });
+        this.resetMatch();
+        this.updateHUD();
+    }
+
+    setDifficulty(d) {
+        this.difficulty = d;
+        ['easy', 'medium', 'hard'].forEach(id => {
+            const btn = document.getElementById(`diff-btn-${id}`);
+            if (btn) {
+                btn.className = id === d
+                    ? 'py-2 px-2 rounded-xl text-xs font-bold border border-lime-400 bg-lime-400/20 text-lime-300'
+                    : 'py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300';
+            }
+        });
+        const label = d === 'easy' ? 'CASUAL BOT' : d === 'medium' ? 'PRO BOT (MED)' : 'SLAM BOT (HARD)';
+        document.getElementById('hud-ai-name').textContent = label;
+    }
+
+    setSurface(s) {
+        this.surface = s;
+        ['hard', 'clay', 'grass'].forEach(id => {
+            const btn = document.getElementById(`surf-btn-${id}`);
+            if (btn) {
+                btn.className = id === s
+                    ? 'py-2 px-2 rounded-xl text-xs font-bold border border-lime-400 bg-lime-400/20 text-lime-300'
+                    : 'py-2 px-2 rounded-xl text-xs font-bold border border-slate-700 bg-slate-800 text-slate-300';
+            }
+        });
+        this.updateHUD();
+    }
+
+    setLatencyOffset(ms) {
+        this.latencyOffsetMs = Number(ms);
+        document.getElementById('latency-val-label').textContent = `${this.latencyOffsetMs} ms`;
+    }
+
+    resetMatch() {
+        this.playerPoints = 0;
+        this.aiPoints = 0;
+        this.playerGames = 0;
+        this.aiGames = 0;
+        this.rallyCount = 0;
+        this.server = 'player';
+        this.prepareNextPoint();
+        this.updateHUD();
+    }
+
+    // Receive 60fps orientation packets from connected smartphone
+    applyRemoteOrientation(data) {
+        this.player.yaw = Math.max(-65, Math.min(65, data.yaw || 0));
+        this.player.pitch = Math.max(-65, Math.min(65, data.pitch || 0));
+        this.player.roll = Math.max(-75, Math.min(75, data.roll || 0));
+
+        // Gently guide player laterally based on phone yaw or incoming ball position
+        const targetOffset = (this.player.yaw / 55) * 3.2;
+        if (this.ball.state === 'in_play' && this.ball.vy > 0) {
+            // Smart footwork assist blends ball X with player's aimed yaw
+            this.player.x += ((this.ball.x * 0.72 + targetOffset * 0.28) - this.player.x) * 0.22;
+        } else {
+            this.player.x += (targetOffset - this.player.x) * 0.18;
+        }
+        this.player.x = Math.max(-4.8, Math.min(4.8, this.player.x));
+        this.player.racketX = this.player.x + (this.player.yaw >= 0 ? 0.38 : -0.38);
+        this.player.racketZ = Math.max(0.45, Math.min(2.1, 1.05 + (this.player.pitch / 60) * 0.85));
+    }
+
+    triggerManualServeOrSwing() {
+        const stroke = this.ball.state === 'waiting_serve' || this.ball.state === 'toss'
+            ? 'SERVE'
+            : (this.player.x > this.ball.x ? 'BACKHAND' : 'FOREHAND');
+
+        this.handlePlayerSwing({
+            stroke,
+            racketSpeedKmh: 118,
+            power: 0.74,
+            yaw: this.player.yaw,
+            pitch: this.player.pitch,
+            roll: this.player.roll
+        });
+    }
+
+    handlePlayerSwing(swingData) {
+        this.player.swingAnim = 1.0;
+        this.player.swingStroke = swingData.stroke || 'FOREHAND';
+
+        // Case 1: Player is serving
+        if (this.ball.state === 'waiting_serve' && (this.server === 'player' || this.mode !== 'match')) {
+            this.launchPlayerServe(swingData);
+            return;
+        }
+
+        // Case 2: Ball is in play — check hitting window (with TV latency compensation!)
+        if (this.ball.state === 'in_play' && this.ball.lastHitBy !== 'player') {
+            // Latency compensation projects ball slightly forward/back in time to match what user saw on TV
+            const dtComp = this.latencyOffsetMs / 1000;
+            const effectiveY = this.ball.y - this.ball.vy * dtComp * 0.65;
+            const effectiveX = this.ball.x - this.ball.vx * dtComp * 0.65;
+
+            const distY = effectiveY - this.player.y; // Ideal contact is around -1.4m to +1.2m around baseline
+            const distX = Math.abs(effectiveX - this.player.x);
+
+            if (distY > -2.8 && distY < 2.2 && distX < 2.65) {
+                this.executePlayerReturn(swingData, distY);
+            } else {
+                // Air swing outside hitting zone
+                sound.playRacketHit(0.3, true);
+                this.updateShotCard(swingData.stroke, 0, swingData.racketSpeedKmh, distY <= -2.8 ? 'TOO EARLY' : 'TOO LATE');
+            }
+        } else {
+            sound.playRacketHit(0.35, true);
+        }
+    }
+
+    launchPlayerServe(swingData) {
+        const power = swingData.power || 0.75;
+        const speedKmh = Math.round(135 + power * 68);
+        const speedMs = speedKmh / 3.6;
+
+        // Aim cross-court from deuce/ad side plus phone yaw influence
+        const isDeuce = (this.playerPoints + this.aiPoints) % 2 === 0;
+        const startX = isDeuce ? 1.35 : -1.35;
+        this.player.x = startX;
+        this.ball.x = startX;
+        this.ball.y = this.HALF_LENGTH - 0.3;
+        this.ball.z = 2.35;
+
+        const targetX = (isDeuce ? -2.1 : 2.1) + (swingData.yaw || 0) * 0.045;
+        const targetY = -4.6; // Deep inside opponent's service box
+        const flightTime = Math.abs(targetY - this.ball.y) / (speedMs * 0.92);
+
+        this.ball.vx = (targetX - this.ball.x) / flightTime;
+        this.ball.vy = (targetY - this.ball.y) / flightTime;
+        // Calculate vz so ball clears net (0.914m) and lands inside service box
+        this.ball.vz = (0 - this.ball.z + 0.5 * 9.81 * flightTime * flightTime) / flightTime;
+        this.ball.spin = -1.8;
+        this.ball.state = 'in_play';
+        this.ball.lastHitBy = 'player';
+        this.ball.bouncesOnSide = 0;
+        this.ball.trail = [];
+
+        sound.playRacketHit(power, true);
+        this.updateShotCard('FIRST SERVE', speedKmh, swingData.racketSpeedKmh || 124, 'PERFECT');
+        document.getElementById('btn-tv-action').classList.add('opacity-40');
+    }
+
+    executePlayerReturn(swingData, timingOffsetY) {
+        const power = swingData.power || 0.72;
+        const racketKmh = swingData.racketSpeedKmh || 115;
+        const ballKmh = Math.round(racketKmh * 1.18 + 14);
+        const speedMs = Math.min(46, Math.max(20, ballKmh / 3.6));
+
+        // Determine timing quality
+        let timingLabel = 'PERFECT';
+        let timingAngleBias = 0;
+        if (timingOffsetY < -0.75) {
+            timingLabel = 'EARLY';
+            timingAngleBias = -1.6;
+        } else if (timingOffsetY > 0.65) {
+            timingLabel = 'LATE';
+            timingAngleBias = 1.6;
+        }
+
+        // Compute target X from racket yaw + timing
+        const aimX = Math.max(-4.3, Math.min(4.3, (swingData.yaw || 0) * 0.095 + timingAngleBias));
+        // Compute target depth Y from power & pitch
+        const depthNorm = Math.min(1, Math.max(0.25, power + (swingData.pitch || 0) * 0.008));
+        const targetY = -3.5 - depthNorm * 7.8; // -3.5m to -11.3m
+
+        const distY = Math.abs(targetY - this.ball.y);
+        const flightTime = Math.max(0.42, distY / (speedMs * 0.9));
+
+        this.ball.vx = (aimX - this.ball.x) / flightTime;
+        this.ball.vy = (targetY - this.ball.y) / flightTime;
+        // Parabolic arc clearing net with topspin dip
+        const topspinGravity = 9.81 + power * 3.4;
+        this.ball.vz = (0 - this.ball.z + 0.5 * topspinGravity * flightTime * flightTime) / flightTime;
+        this.ball.spin = -2.2 * power;
+        this.ball.lastHitBy = 'player';
+        this.ball.bouncesOnSide = 0;
+
+        this.rallyCount++;
+        if (this.rallyCount > this.bestRally) this.bestRally = this.rallyCount;
+        this.updateHUD();
+
+        sound.playRacketHit(power, true);
+        this.updateShotCard(swingData.stroke || 'FOREHAND', ballKmh, racketKmh, timingLabel);
+    }
+
+    executeAIShot() {
+        this.ai.swingAnim = 1.0;
+        const diffConfig = {
+            easy: { speed: 21, spread: 2.3, errorChance: 0.14 },
+            medium: { speed: 27, spread: 3.3, errorChance: 0.06 },
+            hard: { speed: 34, spread: 3.9, errorChance: 0.02 }
+        }[this.difficulty];
+
+        // Choose corner target away from player
+        let targetX = (this.player.x > 0 ? -1 : 1) * (1.2 + Math.random() * (diffConfig.spread - 1.2));
+        let targetY = 6.8 + Math.random() * 4.3;
+
+        if (Math.random() < diffConfig.errorChance) {
+            targetX *= 1.38; // Occasional unforced error wide
+        }
+
+        const distY = Math.abs(targetY - this.ball.y);
+        const flightTime = Math.max(0.55, distY / diffConfig.speed);
+
+        this.ball.vx = (targetX - this.ball.x) / flightTime;
+        this.ball.vy = (targetY - this.ball.y) / flightTime;
+        this.ball.vz = (0 - this.ball.z + 0.5 * 10.6 * flightTime * flightTime) / flightTime;
+        this.ball.lastHitBy = 'ai';
+        this.ball.bouncesOnSide = 0;
+
+        sound.playRacketHit(0.65, false);
+    }
+
+    feedBallMachine() {
+        this.ball.x = (Math.random() - 0.5) * 1.4;
+        this.ball.y = -10.5;
+        this.ball.z = 1.1;
+
+        const targetX = (Math.random() - 0.5) * 5.6;
+        const targetY = 8.8;
+        const flightTime = 0.92;
+
+        this.ball.vx = (targetX - this.ball.x) / flightTime;
+        this.ball.vy = (targetY - this.ball.y) / flightTime;
+        this.ball.vz = (0 - this.ball.z + 0.5 * 10.2 * flightTime * flightTime) / flightTime;
+        this.ball.state = 'in_play';
+        this.ball.lastHitBy = 'ai';
+        this.ball.bouncesOnSide = 0;
+        this.ball.trail = [];
+        sound.playRacketHit(0.55, false);
+    }
+
+    prepareNextPoint() {
+        this.ball.state = 'waiting_serve';
+        this.ball.trail = [];
+        this.ball.bouncesOnSide = 0;
+        this.rallyCount = 0;
+        this.updateHUD();
+
+        const btn = document.getElementById('btn-tv-action');
+        if (btn) btn.classList.remove('opacity-40');
+
+        if (this.mode === 'machine') {
+            this.ball.state = 'point_over';
+            this.pointResetTimer = 1.1;
+            return;
+        }
+
+        if (this.mode === 'match' && this.server === 'ai') {
+            this.ball.x = -1.2;
+            this.ball.y = -this.HALF_LENGTH + 0.3;
+            this.ball.z = 2.1;
+            this.aiServeTimer = 1.35;
+        } else {
+            const isDeuce = (this.playerPoints + this.aiPoints) % 2 === 0;
+            this.player.x = isDeuce ? 1.35 : -1.35;
+            this.ball.x = this.player.x;
+            this.ball.y = this.HALF_LENGTH - 0.3;
+            this.ball.z = 1.15;
+        }
+    }
+
+    awardPoint(winner, callTitle, callSub) {
+        if (this.ball.state === 'point_over') return;
+        this.ball.state = 'point_over';
+        this.pointResetTimer = 1.9;
+
+        // Show broadcast call banner
+        const banner = document.getElementById('call-banner');
+        document.getElementById('call-banner-title').textContent = callTitle;
+        document.getElementById('call-banner-sub').textContent = callSub;
+        banner.classList.remove('hidden');
+        setTimeout(() => banner.classList.add('hidden'), 1750);
+
+        if (winner === 'player') {
+            sound.playPointWin();
+        } else {
+            sound.playOutCall();
+        }
+
+        if (this.mode === 'match') {
+            this.advanceTennisScore(winner);
+        }
+        this.updateHUD();
+    }
+
+    advanceTennisScore(winner) {
+        if (winner === 'player') {
+            if (this.playerPoints === 3 && this.aiPoints === 3) {
+                this.playerPoints = 4; // Advantage Player
+            } else if (this.playerPoints === 3 && this.aiPoints === 4) {
+                this.aiPoints = 3; // Back to Deuce
+            } else if (this.playerPoints >= 3) {
+                this.playerGames++;
+                this.playerPoints = 0;
+                this.aiPoints = 0;
+                this.server = this.server === 'player' ? 'ai' : 'player';
+                showToast('🎾 Game Won!', 'success');
+            } else {
+                this.playerPoints++;
+            }
+        } else {
+            if (this.aiPoints === 3 && this.playerPoints === 3) {
+                this.aiPoints = 4; // Advantage AI
+            } else if (this.aiPoints === 3 && this.playerPoints === 4) {
+                this.playerPoints = 3; // Back to Deuce
+            } else if (this.aiPoints >= 3) {
+                this.aiGames++;
+                this.playerPoints = 0;
+                this.aiPoints = 0;
+                this.server = this.server === 'player' ? 'ai' : 'player';
+                showToast('AI Wins Game', 'warn');
+            } else {
+                this.aiPoints++;
+            }
+        }
+    }
+
+    formatPoints(p, opp) {
+        if (p >= 3 && opp >= 3) {
+            if (p === opp) return '40';
+            return p > opp ? 'AD' : '40';
+        }
+        return ['0', '15', '30', '40'][p] || '0';
+    }
+
+    updateHUD() {
+        const modeMap = { match: 'MATCH MODE', rally: 'RALLY STREAK', machine: 'BALL MACHINE' };
+        const surfMap = { hard: 'HARD COURT', clay: 'CLAY COURT', grass: 'GRASS COURT' };
+        document.getElementById('hud-mode-label').textContent = `${modeMap[this.mode]} • ${surfMap[this.surface]}`;
+
+        document.getElementById('hud-streak-badge').textContent =
+            this.mode === 'rally' ? `RALLY: ${this.rallyCount} (BEST ${this.bestRally})` : `RALLY: ${this.rallyCount}`;
+
+        const pStr = this.formatPoints(this.playerPoints, this.aiPoints);
+        const aStr = this.formatPoints(this.aiPoints, this.playerPoints);
+
+        document.getElementById('score-player-games').textContent = this.playerGames;
+        document.getElementById('score-player-points').textContent = pStr;
+        document.getElementById('score-ai-games').textContent = this.aiGames;
+        document.getElementById('score-ai-points').textContent = aStr;
+
+        document.getElementById('serve-indicator-player').className =
+            this.server === 'player' ? 'w-2 h-2 rounded-full bg-lime-400' : 'w-2 h-2 rounded-full bg-transparent';
+        document.getElementById('serve-indicator-ai').className =
+            this.server === 'ai' ? 'w-2 h-2 rounded-full bg-lime-400' : 'w-2 h-2 rounded-full bg-transparent';
+
+        // Sync score to connected phone
+        net.send({
+            type: 'score',
+            scoreText: `${this.playerGames}-${this.aiGames} (${pStr} : ${aStr})`
+        });
+    }
+
+    updateShotCard(stroke, ballKmh, racketKmh, timing) {
+        document.getElementById('shot-stroke-type').textContent = stroke;
+        document.getElementById('shot-ball-speed').textContent = ballKmh;
+        document.getElementById('shot-racket-speed').textContent = racketKmh;
+        const badge = document.getElementById('shot-timing-badge');
+        badge.textContent = timing;
+        badge.className = timing === 'PERFECT'
+            ? 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-lime-400/20 text-lime-300'
+            : 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300';
+    }
+
+    /* -------------------- 3D PERSPECTIVE PROJECTION -------------------- */
+    project(x, y, z) {
+        const w = this.canvas.clientWidth || window.innerWidth;
+        const h = this.canvas.clientHeight || window.innerHeight;
+        const dx = x - this.cam.x;
+        const dy = this.cam.y - y; // Depth away from camera (positive forward)
+        const dz = z - this.cam.z;
+        const depth = Math.max(0.5, dy);
+        const scale = this.cam.focal / depth;
+        return {
+            sx: w * 0.5 + dx * scale,
+            sy: h * 0.43 - dz * scale,
+            scale
+        };
+    }
+
+    /* -------------------- PHYSICS STEP -------------------- */
+    stepPhysics(dt) {
+        // Decay swing animations
+        if (this.player.swingAnim > 0) this.player.swingAnim = Math.max(0, this.player.swingAnim - dt * 3.8);
+        if (this.ai.swingAnim > 0) this.ai.swingAnim = Math.max(0, this.ai.swingAnim - dt * 3.8);
+
+        // Handle point reset timer
+        if (this.ball.state === 'point_over') {
+            this.pointResetTimer -= dt;
+            if (this.pointResetTimer <= 0) {
+                if (this.mode === 'machine') {
+                    this.feedBallMachine();
+                } else {
+                    this.prepareNextPoint();
+                }
+            }
+            return;
+        }
+
+        // Handle AI Serve
+        if (this.ball.state === 'waiting_serve' && this.mode === 'match' && this.server === 'ai') {
+            this.aiServeTimer -= dt;
+            if (this.aiServeTimer <= 0) {
+                this.ai.swingAnim = 1.0;
+                this.ball.x = -1.2;
+                this.ball.y = -this.HALF_LENGTH + 0.3;
+                this.ball.z = 2.25;
+                this.ball.vx = 2.3;
+                this.ball.vy = 23.5;
+                this.ball.vz = -1.4;
+                this.ball.state = 'in_play';
+                this.ball.lastHitBy = 'ai';
+                this.ball.bouncesOnSide = 0;
+                sound.playRacketHit(0.75, false);
+            }
+            return;
+        }
+
+        // Idle ball bobbing before player serve
+        if (this.ball.state === 'waiting_serve') {
+            this.ball.x = this.player.x + 0.25;
+            this.ball.y = this.player.y - 0.25;
+            this.ball.z = 1.05 + Math.sin(performance.now() * 0.006) * 0.08;
+            return;
+        }
+
+        // Ball is in play: integrate 3D kinematics
+        const prevY = this.ball.y;
+        const gravity = 9.81 - this.ball.spin * 1.1;
+        this.ball.vz -= gravity * dt;
+
+        // Subtle air drag
+        this.ball.vx *= (1 - 0.08 * dt);
+        this.ball.vy *= (1 - 0.08 * dt);
+
+        this.ball.x += this.ball.vx * dt;
+        this.ball.y += this.ball.vy * dt;
+        this.ball.z += this.ball.vz * dt;
+
+        // Record trail
+        this.ball.trail.push({ x: this.ball.x, y: this.ball.y, z: this.ball.z });
+        if (this.ball.trail.length > 14) this.ball.trail.shift();
+
+        // Net crossing check (Y = 0)
+        if ((prevY > 0 && this.ball.y <= 0) || (prevY < 0 && this.ball.y >= 0)) {
+            const netH = this.NET_HEIGHT_CENTER + (Math.abs(this.ball.x) / this.DOUBLES_HALF_W) * 0.15;
+            if (this.ball.z < netH) {
+                sound.playNetClip();
+                this.ball.vy *= -0.25;
+                this.ball.vz = 1.2;
+                const hitter = this.ball.lastHitBy;
+                this.awardPoint(
+                    hitter === 'player' ? 'ai' : 'player',
+                    'NET!',
+                    hitter === 'player' ? 'Ball hit the net' : 'Opponent hit the net'
+                );
+                return;
+            }
+        }
+
+        // Ground bounce check (Z <= 0.034m ball radius)
+        if (this.ball.z <= 0.034 && this.ball.vz < 0) {
+            this.ball.z = 0.034;
+            const restitution = this.surface === 'clay' ? 0.78 : this.surface === 'grass' ? 0.68 : 0.74;
+            this.ball.vz = -this.ball.vz * restitution;
+            this.ball.vx *= 0.92;
+            this.ball.vy *= 0.92;
+            sound.playBounce(Math.min(1, Math.abs(this.ball.vz) / 8));
+
+            this.ball.bouncesOnSide++;
+
+            // First bounce: check IN vs OUT
+            if (this.ball.bouncesOnSide === 1) {
+                const inWidth = Math.abs(this.ball.x) <= this.SINGLES_HALF_W + 0.06;
+                const inLength = Math.abs(this.ball.y) <= this.HALF_LENGTH + 0.06;
+                if (!inWidth || !inLength) {
+                    const reason = !inLength ? 'OUT — LONG' : 'OUT — WIDE';
+                    const winner = this.ball.lastHitBy === 'player' ? 'ai' : 'player';
+                    this.awardPoint(winner, reason, winner === 'player' ? 'Opponent hit out!' : 'Shot landed outside lines');
+                    return;
+                }
+            } else if (this.ball.bouncesOnSide >= 2) {
+                // Double bounce!
+                const winner = this.ball.y < 0 ? 'player' : 'ai';
+                this.awardPoint(
+                    winner,
+                    winner === 'player' ? 'WINNER!' : 'POINT AI',
+                    winner === 'player' ? `Clean winner (${this.rallyCount} shot rally)` : 'Double bounce'
+                );
+                return;
+            }
+        }
+
+        // AI Movement & Return Logic
+        if (this.ball.vy < 0) {
+            const aiSpeed = this.difficulty === 'easy' ? 4.4 : this.difficulty === 'medium' ? 6.2 : 8.2;
+            const diffX = this.ball.x - this.ai.x;
+            this.ai.x += Math.sign(diffX) * Math.min(Math.abs(diffX), aiSpeed * dt);
+            this.ai.x = Math.max(-4.8, Math.min(4.8, this.ai.x));
+
+            // AI strikes when ball reaches AI baseline zone
+            if (this.ball.y <= -10.4 && this.ball.y >= -12.6 && Math.abs(this.ball.x - this.ai.x) < 1.35) {
+                this.executeAIShot();
+            }
+        } else {
+            // AI recovers toward center
+            this.ai.x += (0 - this.ai.x) * 2.2 * dt;
+        }
+
+        // Ball flew far past baseline without bouncing
+        if (this.ball.y > this.HALF_LENGTH + 4.5) {
+            this.awardPoint('ai', this.ball.bouncesOnSide === 0 ? 'OUT — LONG' : 'POINT AI', 'Ball past baseline');
+        } else if (this.ball.y < -this.HALF_LENGTH - 4.5) {
+            this.awardPoint('player', this.ball.bouncesOnSide === 0 ? 'OUT — LONG' : 'POINT YOU', 'Ball past baseline');
+        }
+    }
+
+    /* -------------------- 3D COURT & RACKET RENDERING -------------------- */
+    render() {
+        const ctx = this.ctx;
+        const w = this.canvas.clientWidth || window.innerWidth;
+        const h = this.canvas.clientHeight || window.innerHeight;
+        const pal = this.palettes[this.surface];
+
+        // 1. Stadium Sky / Arena Backdrop Gradient
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.45);
+        skyGrad.addColorStop(0, '#04070f');
+        skyGrad.addColorStop(1, pal.stadium);
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Stadium upper stands & floodlight glow
+        const horizonY = this.project(0, -18, 0).sy;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, horizonY - 46, w, 46);
+        // Subtle crowd dot texture in stands
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+        for (let sx = 12; sx < w; sx += 18) {
+            ctx.fillRect(sx, horizonY - 36 + (sx % 7), 8, 5);
+            ctx.fillRect(sx + 5, horizonY - 22 + (sx % 5), 8, 5);
+        }
+
+        // 2. Outer Court Apron
+        const apronCorners = [
+            this.project(-9.5, -17.5, 0),
+            this.project(9.5, -17.5, 0),
+            this.project(12.5, 16.5, 0),
+            this.project(-12.5, 16.5, 0)
+        ];
+        ctx.beginPath();
+        apronCorners.forEach((p, i) => i === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+        ctx.closePath();
+        ctx.fillStyle = pal.outer;
+        ctx.fill();
+
+        // 3. Inner Doubles Playing Surface
+        const courtCorners = [
+            this.project(-this.DOUBLES_HALF_W, -this.HALF_LENGTH, 0),
+            this.project(this.DOUBLES_HALF_W, -this.HALF_LENGTH, 0),
+            this.project(this.DOUBLES_HALF_W, this.HALF_LENGTH, 0),
+            this.project(-this.DOUBLES_HALF_W, this.HALF_LENGTH, 0)
+        ];
+        ctx.beginPath();
+        courtCorners.forEach((p, i) => i === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+        ctx.closePath();
+        ctx.fillStyle = pal.inner;
+        ctx.fill();
+
+        // 4. Crisp White Court Lines
+        ctx.strokeStyle = pal.line;
+        ctx.lineCap = 'round';
+        const drawLine3D = (x1, y1, x2, y2, width = 2.5) => {
+            const p1 = this.project(x1, y1, 0);
+            const p2 = this.project(x2, y2, 0);
+            ctx.lineWidth = Math.max(1.2, width * ((p1.scale + p2.scale) * 0.012));
+            ctx.beginPath();
+            ctx.moveTo(p1.sx, p1.sy);
+            ctx.lineTo(p2.sx, p2.sy);
+            ctx.stroke();
+        };
+
+        // Doubles sidelines & Baselines
+        drawLine3D(-this.DOUBLES_HALF_W, -this.HALF_LENGTH, this.DOUBLES_HALF_W, -this.HALF_LENGTH, 3.2);
+        drawLine3D(-this.DOUBLES_HALF_W, this.HALF_LENGTH, this.DOUBLES_HALF_W, this.HALF_LENGTH, 3.6);
+        drawLine3D(-this.DOUBLES_HALF_W, -this.HALF_LENGTH, -this.DOUBLES_HALF_W, this.HALF_LENGTH, 3.0);
+        drawLine3D(this.DOUBLES_HALF_W, -this.HALF_LENGTH, this.DOUBLES_HALF_W, this.HALF_LENGTH, 3.0);
+
+        // Singles sidelines
+        drawLine3D(-this.SINGLES_HALF_W, -this.HALF_LENGTH, -this.SINGLES_HALF_W, this.HALF_LENGTH, 2.8);
+        drawLine3D(this.SINGLES_HALF_W, -this.HALF_LENGTH, this.SINGLES_HALF_W, this.HALF_LENGTH, 2.8);
+
+        // Service lines & Center service line
+        drawLine3D(-this.SINGLES_HALF_W, -this.SERVICE_LINE_Y, this.SINGLES_HALF_W, -this.SERVICE_LINE_Y, 2.5);
+        drawLine3D(-this.SINGLES_HALF_W, this.SERVICE_LINE_Y, this.SINGLES_HALF_W, this.SERVICE_LINE_Y, 2.5);
+        drawLine3D(0, -this.SERVICE_LINE_Y, 0, this.SERVICE_LINE_Y, 2.4);
+
+        // Center marks on baselines
+        drawLine3D(0, -this.HALF_LENGTH, 0, -this.HALF_LENGTH + 0.35, 2.5);
+        drawLine3D(0, this.HALF_LENGTH, 0, this.HALF_LENGTH - 0.35, 2.8);
+
+        // 5. AI Opponent Character (far baseline)
+        this.drawOpponent(ctx);
+
+        // 6. 3D Tennis Net with Mesh & White Tape
+        this.drawNet(ctx);
+
+        // 7. Ball Shadow + Motion Trail + 3D Tennis Ball
+        this.drawBall(ctx);
+
+        // 8. Foreground Interactive 3D Player Racket
+        this.drawPlayerRacket(ctx);
+    }
+
+    drawOpponent(ctx) {
+        const foot = this.project(this.ai.x, this.ai.y, 0);
+        const head = this.project(this.ai.x, this.ai.y, 1.78);
+        const bodyH = Math.max(18, foot.sy - head.sy);
+        const s = bodyH / 68;
+
+        ctx.save();
+        ctx.translate(foot.sx, foot.sy);
+
+        // Ground shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 14 * s, 4 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Legs
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = Math.max(2, 4.5 * s);
+        ctx.beginPath();
+        ctx.moveTo(-5 * s, -22 * s); ctx.lineTo(-7 * s, 0);
+        ctx.moveTo(5 * s, -22 * s); ctx.lineTo(7 * s, 0);
+        ctx.stroke();
+
+        // Torso jersey
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.roundRect(-10 * s, -48 * s, 20 * s, 26 * s, 5 * s);
+        ctx.fill();
+
+        // Head
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(0, -56 * s, 7.5 * s, 0, Math.PI * 2);
+        ctx.fill();
+
+        // AI Racket
+        const swingAngle = -0.6 + this.ai.swingAnim * 1.9;
+        ctx.save();
+        ctx.translate(12 * s, -38 * s);
+        ctx.rotate(swingAngle);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = Math.max(1.5, 2.5 * s);
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(14 * s, -14 * s);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(19 * s, -19 * s, 6 * s, 8.5 * s, -0.7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+    }
+
+    drawNet(ctx) {
+        const netW = this.DOUBLES_HALF_W + 0.45;
+        const leftBot = this.project(-netW, 0, 0);
+        const rightBot = this.project(netW, 0, 0);
+        const leftTop = this.project(-netW, 0, this.NET_HEIGHT_POST);
+        const rightTop = this.project(netW, 0, this.NET_HEIGHT_POST);
+        const centerTop = this.project(0, 0, this.NET_HEIGHT_CENTER);
+
+        // Net shadow on court
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(leftBot.sx, leftBot.sy);
+        ctx.lineTo(rightBot.sx, rightBot.sy);
+        ctx.lineTo(rightBot.sx + 8, rightBot.sy + 10);
+        ctx.lineTo(leftBot.sx - 8, leftBot.sy + 10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dark translucent net body
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(leftBot.sx, leftBot.sy);
+        ctx.lineTo(leftTop.sx, leftTop.sy);
+        ctx.quadraticCurveTo(centerTop.sx, centerTop.sy, rightTop.sx, rightTop.sy);
+        ctx.lineTo(rightBot.sx, rightBot.sy);
+        ctx.closePath();
+        ctx.fill();
+
+        // Vertical net mesh lines
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+        ctx.lineWidth = 1;
+        const steps = 28;
+        for (let i = 1; i < steps; i++) {
+            const t = i / steps;
+            const bx = leftBot.sx + (rightBot.sx - leftBot.sx) * t;
+            const by = leftBot.sy;
+            const tx = leftTop.sx + (rightTop.sx - leftTop.sx) * t;
+            const sag = 4 * t * (1 - t) * (centerTop.sy - leftTop.sy);
+            const ty = leftTop.sy + sag;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+        }
+
+        // Top white net tape
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(leftTop.sx, leftTop.sy);
+        ctx.quadraticCurveTo(centerTop.sx, centerTop.sy, rightTop.sx, rightTop.sy);
+        ctx.stroke();
+
+        // Net posts
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(leftTop.sx - 4, leftTop.sy - 2, 8, leftBot.sy - leftTop.sy + 3);
+        ctx.fillRect(rightTop.sx - 4, rightTop.sy - 2, 8, rightBot.sy - rightTop.sy + 3);
+    }
+
+    drawBall(ctx) {
+        // Motion trail
+        for (let i = 0; i < this.ball.trail.length; i++) {
+            const pt = this.ball.trail[i];
+            const p = this.project(pt.x, pt.y, pt.z);
+            const alpha = (i / this.ball.trail.length) * 0.35;
+            const rad = Math.max(1.5, 0.045 * p.scale * (i / this.ball.trail.length));
+            ctx.fillStyle = `rgba(190, 242, 100, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, rad, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Ground shadow directly beneath ball (Z = 0)
+        const shadowPos = this.project(this.ball.x, this.ball.y, 0);
+        const heightFactor = Math.max(0.35, 1 - this.ball.z * 0.22);
+        const shadowRad = Math.max(2.5, 0.065 * shadowPos.scale * heightFactor);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(shadowPos.sx, shadowPos.sy, shadowRad * 1.35, shadowRad * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3D Tennis Ball
+        const ballPos = this.project(this.ball.x, this.ball.y, this.ball.z);
+        const radius = Math.max(3.5, 0.062 * ballPos.scale);
+
+        const grad = ctx.createRadialGradient(
+            ballPos.sx - radius * 0.3, ballPos.sy - radius * 0.3, radius * 0.1,
+            ballPos.sx, ballPos.sy, radius
+        );
+        grad.addColorStop(0, '#ecfccb');
+        grad.addColorStop(0.55, '#a3e635');
+        grad.addColorStop(1, '#4d7c0f');
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(ballPos.sx, ballPos.sy, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp seam highlight
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = Math.max(0.8, radius * 0.12);
+        ctx.beginPath();
+        ctx.arc(ballPos.sx, ballPos.sy, radius * 0.72, -0.5, 1.1);
+        ctx.stroke();
+    }
+
+    drawPlayerRacket(ctx) {
+        const pos = this.project(this.player.racketX, this.player.racketY, this.player.racketZ);
+        const swingSweep = Math.sin(this.player.swingAnim * Math.PI);
+        const dir = this.player.swingStroke === 'BACKHAND' ? 1 : -1;
+
+        ctx.save();
+        ctx.translate(pos.sx + swingSweep * dir * 75, pos.sy - swingSweep * 25);
+
+        // Tilt and perspective foreshortening from phone roll/yaw/pitch
+        const tiltRad = ((this.player.roll || 0) * 0.65 + swingSweep * dir * 55) * (Math.PI / 180);
+        const faceSquash = Math.max(0.32, Math.cos(((this.player.yaw || 0) * 0.75) * (Math.PI / 180)));
+        ctx.rotate(tiltRad);
+
+        // Racket Handle & Throat
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-6, 48, 12, 54, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // V-Throat
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(-4, 48); ctx.lineTo(-18, 22);
+        ctx.moveTo(4, 48); ctx.lineTo(18, 22);
+        ctx.stroke();
+
+        // Racket Head Oval (foreshortened by phone yaw)
+        ctx.save();
+        ctx.scale(faceSquash, 1);
+
+        // Translucent string bed
+        ctx.fillStyle = 'rgba(163, 230, 53, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(0, -16, 34, 44, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // String mesh lines inside oval
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.35)';
+        ctx.lineWidth = 1;
+        for (let x = -30; x <= 30; x += 8) {
+            ctx.beginPath(); ctx.moveTo(x, -62); ctx.lineTo(x, 30); ctx.stroke();
+        }
+        for (let y = -58; y <= 26; y += 8) {
+            ctx.beginPath(); ctx.moveTo(-36, y); ctx.lineTo(36, y); ctx.stroke();
+        }
+        ctx.restore();
+
+        // Outer Carbon Frame
+        ctx.strokeStyle = swingSweep > 0.1 ? '#a3e635' : '#f8fafc';
+        ctx.lineWidth = 5.5;
+        ctx.beginPath();
+        ctx.ellipse(0, -16, 34, 44, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore();
+        ctx.restore();
+    }
+
+    loop(timestamp) {
+        if (!this.running) return;
+        const dt = Math.min(0.05, (timestamp - this.lastTime) / 1000);
+        this.lastTime = timestamp;
+
+        this.stepPhysics(dt);
+        this.render();
+
+        requestAnimationFrame((t) => this.loop(t));
+    }
+}
+const game = new TennisEngine();
+
+/* -------------------- 6. UI CONTROLLERS (TV, PHONE & LAUNCHER) -------------------- */
+const tvUI = {
+    togglePairModal(show) {
+        const el = document.getElementById('tv-pair-modal');
+        if (show) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+    },
+
+    toggleSettings(show) {
+        const el = document.getElementById('tv-settings-modal');
+        if (show) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+    },
+
+    enableDesktopTestMode() {
+        game.mouseControlEnabled = true;
+        document.getElementById('hud-controller-tag').textContent = 'MOUSE';
+        document.getElementById('toggle-mouse-btn').textContent = 'ENABLED';
+        this.togglePairModal(false);
+        showToast('🖱️ Mouse / Spacebar Control Active!', 'success');
+    },
+
+    toggleMouseControl() {
+        game.mouseControlEnabled = !game.mouseControlEnabled;
+        const btn = document.getElementById('toggle-mouse-btn');
+        btn.textContent = game.mouseControlEnabled ? 'ENABLED' : 'DISABLED';
+        btn.className = game.mouseControlEnabled
+            ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-lime-400 text-slate-950'
+            : 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-700 text-slate-300';
+    },
+
+    renderQRCode(code) {
+        const box = document.getElementById('qrcode-box');
+        if (!box) return;
+        box.innerHTML = '';
+        const baseUrl = window.location.href.split('?')[0].split('#')[0];
+        const joinUrl = `${baseUrl}?room=${code}`;
+        if (typeof QRCode !== 'undefined' && baseUrl.startsWith('http')) {
+            try {
+                new QRCode(box, {
+                    text: joinUrl,
+                    width: 112,
+                    height: 112,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff'
+                });
+                return;
+            } catch (e) {}
+        }
+        box.innerHTML = `<div class="text-center p-2 text-[11px] font-bold text-slate-800">Enter Code<br><span class="text-lg font-black">${code}</span></div>`;
+    }
+};
+
+const phoneController = {
+    async connectToTV() {
+        const input = document.getElementById('phone-room-input');
+        const code = (input.value || '').trim();
+        if (code.length !== 4 || isNaN(code)) {
+            showToast('Please enter the 4-digit Room Code from your TV', 'warn');
+            return;
+        }
+
+        const btn = document.getElementById('btn-phone-connect');
+        btn.textContent = 'Connecting to TV...';
+        btn.disabled = true;
+
+        await sensorEngine.requestPermissions();
+
+        net.connectToHost(
+            code,
+            () => {
+                btn.textContent = 'Pair Phone & Enable Sensors';
+                btn.disabled = false;
+                const badge = document.getElementById('phone-conn-badge');
+                badge.className = 'flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-950 border border-lime-400 text-lime-300';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-lime-400"></span><span>TV #${code}</span>`;
+                sensorEngine.startCalibrationFlow();
+            },
+            (data) => {
+                if (data && data.type === 'score') {
+                    const sc = document.getElementById('phone-score-display');
+                    if (sc) sc.textContent = data.scoreText;
+                }
+            },
+            (errMsg) => {
+                btn.textContent = 'Pair Phone & Enable Sensors';
+                btn.disabled = false;
+                showToast(errMsg, 'error');
+            }
+        );
+    },
+
+    async startOfflineDemo() {
+        await sensorEngine.requestPermissions();
+        const badge = document.getElementById('phone-conn-badge');
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>Standalone Sensor Test</span>`;
+        sensorEngine.startCalibrationFlow();
+    },
+
+    triggerThumbSwing(e) {
+        if (e) e.preventDefault();
+        sound.init();
+        sensorEngine.emitSwing(24, { alpha: 0, beta: 0, gamma: 0 });
+    }
+};
+
+const app = {
+    hideAllScreens() {
+        document.getElementById('screen-launcher').classList.add('hidden');
+        document.getElementById('screen-tv').classList.add('hidden');
+        document.getElementById('screen-phone').classList.add('hidden');
+    },
+
+    startTVMode() {
+        sound.init();
+        this.hideAllScreens();
+        document.getElementById('screen-tv').classList.remove('hidden');
+        document.getElementById('mirror-mode-bar').classList.add('hidden');
+        tvUI.togglePairModal(true);
+
+        net.initHost(
+            (roomCode, online) => {
+                document.getElementById('tv-room-code-display').textContent = roomCode;
+                document.getElementById('modal-room-code').textContent = roomCode;
+                tvUI.renderQRCode(roomCode);
+                if (!online) {
+                    document.getElementById('modal-conn-status').innerHTML =
+                        `<span class="text-slate-400">Offline/Sandbox mode — Mouse & Spacebar ready!</span>`;
+                }
+            },
+            (isConnected) => {
+                const dot = document.getElementById('tv-conn-dot');
+                const tag = document.getElementById('hud-controller-tag');
+                const status = document.getElementById('modal-conn-status');
+                if (isConnected) {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-lime-400';
+                    tag.textContent = 'PHONE';
+                    tag.className = 'text-[10px] px-1.5 py-0.5 rounded bg-lime-400/20 text-lime-300 font-bold';
+                    status.innerHTML = `<span class="text-lime-400 font-bold">✓ Phone Racket Paired!</span>`;
+                    setTimeout(() => tvUI.togglePairModal(false), 900);
+                } else {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+                    tag.textContent = 'MOUSE';
+                    tag.className = 'text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold';
+                }
+            },
+            (payload) => {
+                if (!payload || !payload.type) return;
+                if (payload.type === 'orientation') {
+                    game.applyRemoteOrientation(payload);
+                } else if (payload.type === 'swing') {
+                    game.handlePlayerSwing(payload);
+                }
+            }
+        );
+
+        game.start();
+    },
+
+    startPhoneControllerMode(prefillCode = '') {
+        sound.init();
+        this.hideAllScreens();
+        document.getElementById('screen-phone').classList.remove('hidden');
+        document.getElementById('phone-step-connect').classList.remove('hidden');
+        document.getElementById('phone-step-calibrate').classList.add('hidden');
+        document.getElementById('phone-step-active').classList.add('hidden');
+
+        if (prefillCode) {
+            document.getElementById('phone-room-input').value = prefillCode;
+        }
+    },
+
+    startMirrorMode() {
+        sound.init();
+        this.hideAllScreens();
+        document.getElementById('screen-tv').classList.remove('hidden');
+        document.getElementById('mirror-mode-bar').classList.remove('hidden');
+        tvUI.togglePairModal(false);
+
+        document.getElementById('tv-room-code-display').textContent = 'CAST';
+        document.getElementById('hud-controller-tag').textContent = 'PHONE CAST';
+        sensorEngine.enableSensorsAndCalibrate(true);
+        game.start();
+    },
+
+    returnToLauncher() {
+        game.stop();
+        net.cleanup();
+        this.hideAllScreens();
+        document.getElementById('screen-launcher').classList.remove('hidden');
+    }
+};
+
+// Auto-detect `?room=XXXX` URL parameter if scanned via QR code from TV
+window.addEventListener('DOMContentLoaded', () => {
+    const params = new URLSearchParams(window.location.search);
+    const room = params.get('room');
+    if (room && /^\d{4}$/.test(room)) {
+        app.startPhoneControllerMode(room);
+    }
+});
+</script>
+</body>
+</html>
